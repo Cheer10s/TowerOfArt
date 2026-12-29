@@ -348,6 +348,7 @@
 #dpub:hover{text-decoration:underline;text-underline-offset:4px}#dpub:focus-visible{outline:3px solid #fff;outline-offset:3px}
 #designer.open #dpub,#designer.wv #dpub{display:none}#designer.wlk #dpub{display:none!important}
 #dframe:not([hidden])~#dpub{display:none}
+#designer.vis #dpub{display:none!important}
 
 #explore{background:#555;overflow:hidden}
 #explore canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none}
@@ -1079,7 +1080,8 @@ window.TOA_REG=(k,o,n)=>{GD[k]={src:o.src,w:o.w,h:o.h};ART[k]=o.aw;names[k]=n||'
 const PHI='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="4" height="3"><rect width="4" height="3" fill="#9a9a9a"/></svg>');const phArt=a=>{if(/^pa_/.test(a)&&!GD[a]){GD[a]={src:PHI,w:4,h:3};ART[a]=300;names[a]='Loading…'}};
 let FLR=[],FC=0;
 function flSync(){FLR[FC]={items:JSON.parse(JSON.stringify(items)),S:{...S},FPRE:[...FPRE],name:(FLR[FC]||{}).name,feat:(FLR[FC]||{}).feat}}
-function roomSave(){flSync();const u={};FLR.forEach(f=>f.items.forEach(i=>{if(UP[i.art])u[i.art]=UP[i.art]}));const fl=FLR.map(f=>({...f,items:f.items.filter(i=>!u[i.art])}));
+let VIS=null;
+function roomSave(){if(VIS)return;flSync();const u={};FLR.forEach(f=>f.items.forEach(i=>{if(UP[i.art])u[i.art]=UP[i.art]}));const fl=FLR.map(f=>({...f,items:f.items.filter(i=>!u[i.art])}));
  try{localStorage.setItem(RKEY,JSON.stringify({items,S,FPRE,UP:u,floors:FLR,cur:FC}))}catch(e){try{localStorage.setItem(RKEY,JSON.stringify({items:items.filter(i=>!u[i.art]),S,FPRE,floors:fl,cur:FC}))}catch(e2){}}}
 {const d0=draw;draw=function(){d0();clearTimeout(window._rs);window._rs=setTimeout(roomSave,300)}}
 try{const r=JSON.parse(localStorage.getItem(RKEY)||'null');if(r&&Array.isArray(r.items)){if(r.UP)for(const k in r.UP)regUp(k,r.UP[k]);
@@ -1148,9 +1150,11 @@ function featRender(){const g=$('dfpg'),ids=featIds(),list=featArts();g.innerHTM
   b.onclick=()=>{it.id=it.id||('a'+Math.random().toString(36).slice(2,9));const f=FLR[FC]=FLR[FC]||{},cur=featIds(),j=cur.indexOf(it.id);
    if(j>=0)cur.splice(j,1);else if(cur.length<FMAX)cur.push(it.id);else{FPN.classList.remove('full');void FPN.offsetWidth;FPN.classList.add('full');return}
    f.feat=cur;draw();featRender()};g.appendChild(b)})}
+window.TOA_DESIGN={DEC,ART,fo:a=>fo(a)};
 window.TOA_PUBFLOOR=()=>{flSync();const f=FLR[FC]||{},all=featArts(),ids=featIds();let sel=ids.map(id=>all.find(i=>i.id===id)).filter(Boolean);if(!sel.length)sel=all.slice(0,3);
  const seen=new Set();sel=sel.filter(i=>!seen.has(i.art)&&seen.add(i.art));
- return{slot:FC,name:f.name||'',picks:sel.map(i=>({art:i.art,title:names[i.art]||'Artwork',src:GD[i.art].src,w:GD[i.art].w,h:GD[i.art].h,up:!!UP[i.art]}))}};
+ const lay={items:JSON.parse(JSON.stringify(items)).filter(i=>DEC[i.art]||GD[i.art]||DEC[i.art+'_base']),S:{...S},FPRE:[...FPRE]},ups={};lay.items.forEach(i=>{if(UP[i.art])ups[i.art]={src:UP[i.art].src,w:UP[i.art].w,h:UP[i.art].h,title:names[i.art]}});
+ return{slot:FC,name:f.name||'',layout:lay,ups,picks:sel.map(i=>({art:i.art,title:names[i.art]||'Artwork',src:GD[i.art].src,w:GD[i.art].w,h:GD[i.art].h,up:!!UP[i.art]}))}};
 const PB=document.createElement('button');PB.id='dpub';PB.type='button';PB.textContent='Publish floor';PB.onclick=()=>{window.TOA_ACC&&window.TOA_ACC.publishFloor()};D.appendChild(PB);
 function featShow(on){FPN.classList.toggle('open',on);FT.setAttribute('aria-expanded',String(on));FPN.setAttribute('aria-hidden',String(!on));if(on){flSync();featRender()}}
 FT.onclick=()=>featShow(!FPN.classList.contains('open'));
@@ -1274,7 +1278,12 @@ function tsSet(x,y){const q=wkP(),s1=Math.max(0,Math.min(q.L1,D2(q)-y)),p1=wkPos
  addEventListener('mouseup',e=>{if(!dr)return;const was=dr.on;dr=null;if(!was)return;gh.hidden=true;D.classList.remove('tsdrag');hid=1;setTimeout(()=>hid=0,0);if(e.target===$('dfloor'))tsSet(e.offsetX,e.offsetY)},true);
  go.addEventListener('click',e=>{if(hid){e.stopImmediatePropagation();e.preventDefault()}},true)}
 function wkEnter(){sl=[];sel=null;mv=null;tpl=null;D.classList.add('wlk');WK.on=true;WK.s=Math.max(0,Math.min(wkP().tot,S.ts||0));WK.k=0;WK.dir=1;draw();WK.t0=performance.now();requestAnimationFrame(wkTick)}
-function wkExit(){WK.on=false;D.classList.remove('wlk');$('droom').style.removeProperty('--yaw');wkEl=null;draw()}
+function wkExit(){WK.on=false;D.classList.remove('wlk');$('droom').style.removeProperty('--yaw');wkEl=null;draw();if(VIS)visLeave(true)}
+function visLeave(show){if(!VIS)return;const v=VIS;VIS=null;D.classList.remove('vis');FLR=v.FLR;flLoad(v.FC);if(show&&v.exit)v.exit()}
+window.TOA_VISIT=(lay,name,exit)=>{if(VIS)return;flSync();VIS={FLR:JSON.parse(JSON.stringify(FLR)),FC,exit};
+ const its=(lay.items||[]).filter(i=>DEC[i.art]||GD[i.art]||DEC[i.art+'_base']);
+ FLR=[{items:its,S:{...lay.S},FPRE:lay.FPRE||[],name:name}];flLoad(0);D.classList.add('vis');App.show('designer');if(WK.on)WK.on=false;wkEnter()};
+setInterval(()=>{if(VIS&&App.cur!=='designer')visLeave(false)},300);
 $('dwkx').onclick=wkExit;
 $('dgo').onclick=wkEnter;
 addEventListener('keydown',e=>{if(!WK.on)return;if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();wkExit();return}
@@ -1327,7 +1336,7 @@ function bubble(s){if(s.pop<.02)return;const e=1-Math.pow(1-s.pop,3),[bw,bh]=dim
   ctx.save();ctx.globalAlpha=e;ctx.translate(px,py);ctx.scale(.75+.25*e,.75+.25*e);ctx.translate(-bw/2,-bh/2);
   ctx.fillStyle='#F1F1F1';rr(0,0,bw,bh,bw*.05);ctx.fill();
   if(s.r){ctx.globalAlpha=e*s.c;const k=.96+.04*s.c;ctx.translate(bw/2,bh/2);ctx.scale(k,k);ctx.translate(-bw/2,-bh/2);
-    layout3(bw-2*pad,bh-2*pad,s.r.lay).forEach((r,i)=>{const fl=window.TOA_FLOORS||[],pub=window.TOA_PUB||[],hs=Math.floor(s.r.lay*997),F=fl.length?fl[hs%fl.length]:null,n=pub.length,im=F?F.imgs[i%F.imgs.length]:(n?pub[(hs+i*5)%n]:null),x=pad+r[0],y=pad+r[1];
+    layout3(bw-2*pad,bh-2*pad,s.r.lay).forEach((r,i)=>{const F=s.r.pf,im=F&&F.imgs.length?F.imgs[i%F.imgs.length]:null,x=pad+r[0],y=pad+r[1];
       if(im&&im.complete&&im.naturalWidth){ctx.save();ctx.beginPath();ctx.rect(x,y,r[2],r[3]);ctx.clip();const k=Math.max(r[2]/im.naturalWidth,r[3]/im.naturalHeight),w=im.naturalWidth*k,h=im.naturalHeight*k;ctx.drawImage(im,x+(r[2]-w)/2,y+(r[3]-h)/2,w,h);ctx.restore()}
       else{ctx.fillStyle=tint(s.r,s.r.g[i]/255,.04);ctx.fillRect(x,y,r[2],r[3])}})}
   ctx.restore()}
@@ -1354,15 +1363,47 @@ function frame(now){requestAnimationFrame(frame);const dt=Math.min(.05,(now-last
     let h=0;if(MX>=0){const[bw,bh]=dims(),[px,py]=slotPos(s);h=Math.abs(MX-px)<bw/2&&Math.abs(MY-py)<bh/2?1:0}
     s.hv+=(h-s.hv)*(1-Math.exp(-dt*(h?9:14)))});
   ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle='#555';ctx.fillRect(0,0,W,H);
-  R.forEach(drawRoom);person();
+  bindFloors();R.forEach(drawRoom);const PR=R.filter(b=>b.pf).sort((a,b)=>(a.x1+a.y1)-(b.x1+b.y1));PR.forEach(b=>{try{drawLayout(b)}catch(er){}});
+  HINT=null;PR.forEach(b=>{if(P.x>=b.x0&&P.x<=b.x1&&P.y>=b.y0&&P.y<=b.y1)HINT=b.pf});person();drawHint();
   SL.forEach(bline);SL.forEach(bubble);
-  if(cells.size>400)cells.clear()}
+  if(cells.size>400){cells.clear();bound=null}}
 requestAnimationFrame(frame);addEventListener('resize',resize);
+// ---- published floors: laid out inside their room ----
+const SPI=[];for(let i=-3;i<=3;i++)for(let j=-3;j<=3;j++)SPI.push([i,j]);SPI.sort((a,b)=>(a[0]*a[0]+a[1]*a[1])-(b[0]*b[0]+b[1]*b[1])||a[0]-b[0]||a[1]-b[1]);
+let bound=null,HINT=null;
+function bindFloors(){const fl=window.TOA_FLOORS||[];if(fl===bound)return;bound=fl;cells.forEach(a=>a.forEach(r=>{r.pf=null}));
+  fl.forEach((f,k)=>{const c=cell(...SPI[k%SPI.length]);let best=null,ba=0;c.forEach(r=>{const a=(r.x1-r.x0)*(r.y1-r.y0);if(a>ba&&!r.pf){ba=a;best=r}});if(best)best.pf=f})}
+const IMC=new Map();
+function imgOf(f,k){const key=f.id+'|'+k;let im=IMC.get(key);if(im===undefined){let src=null;const DEC=(window.TOA_DESIGN||{}).DEC||{};
+  if(DEC[k]&&DEC[k].src)src=DEC[k].src;else if(DEC[k+'_base']&&DEC[k+'_base'].src)src=DEC[k+'_base'].src;else if(typeof GD!=='undefined'&&GD[k])src=GD[k].src;else if(f.layout&&f.layout.arts&&f.layout.arts[k]&&window.TOA_URL)src=window.TOA_URL(f.layout.arts[k].p);
+  if(src){im=new Image();im.src=src}else im=null;IMC.set(key,im)}return im&&im.complete&&im.naturalWidth?im:null}
+function drawLayout(b){const f=b.pf,L=f.layout,TD=window.TOA_DESIGN||{ART:{},fo:()=>0},ART=TD.ART,fo=TD.fo;if(!L||!L.S)return;const Sz=L.S,g=GAP/2,rw=b.x1-b.x0-GAP,rd=b.y1-b.y0-GAP;
+  const u=Math.min(rw/Sz.w,rd/Sz.d),Wc=Sz.w*u,Dc=Sz.d*u,ox=b.x0+g+(rw-Wc)/2,oy=b.y0+g+(rd-Dc)/2,vs=S*.9*u,hh=Sz.h*vs,T0=34,K0=240;
+  const P4=(x,y,z)=>{const p=pr(x,y);return[p[0],p[1]-z]};
+  const wallTint=(L2)=>tint(b,Math.max(.3,Math.min(.9,L2)),0);
+  // back walls
+  const A=P4(ox,oy,0),B=P4(ox+Wc,oy,0),C=P4(ox,oy+Dc,0),A2=P4(ox,oy,hh),B2=P4(ox+Wc,oy,hh),C2=P4(ox,oy+Dc,hh);
+  poly([A,B,B2,A2],wallTint(b.L/100*1.12));poly([A,C,C2,A2],wallTint(b.L/100*.94));
+  ctx.strokeStyle='rgba(0,0,0,.25)';ctx.lineWidth=1;ctx.beginPath();[[A,A2],[A2,B2],[A2,C2],[A,B],[A,C]].forEach(s=>{ctx.moveTo(s[0][0],s[0][1]);ctx.lineTo(s[1][0],s[1][1])});ctx.stroke();
+  const its=L.items||[];
+  // wall items
+  its.filter(i=>i.wall!=null).forEach(it=>{const im=imgOf(f,it.art);if(!im)return;const aw=(ART[it.art]||200)/K0*u,ah=im.naturalHeight/im.naturalWidth*aw,cp=it.c/K0*u,z=it.yc*T0/T0*u;
+    const w1=it.wall===1,sx=w1?-SQ*S:SQ*S;
+    const org=w1?P4(ox+cp-aw/2,oy,(z+ah/2)*S*.9):P4(ox,oy+cp-aw/2,(z+ah/2)*S*.9);
+    ctx.save();ctx.transform(sx*aw/im.naturalWidth,.5*S*aw/im.naturalWidth,0,S*.9*ah/im.naturalHeight,org[0],org[1]);ctx.drawImage(im,0,0);ctx.restore()});
+  // floor items
+  its.filter(i=>i.fl).sort((a,b)=>(a.x+a.y)-(b.x+b.y)).forEach(it=>{const im=imgOf(f,it.art);if(!im)return;
+    const wx=ox+it.x/T0*u,wy=oy+it.y/T0*u,p=pr(wx,wy),w=(ART[it.art]||200)/K0*u*S*1.5,h=w*im.naturalHeight/im.naturalWidth,fo0=fo(it.art)||0;
+    ctx.save();ctx.translate(p[0],p[1]);if(it.mr)ctx.scale(-1,1);ctx.drawImage(im,-w/2,-h*(1-fo0),w,h);ctx.restore()})}
+function drawHint(){if(!HINT)return;const t='V  ·  Enter '+(HINT.name||'floor')+(HINT.by?'  ·  by '+HINT.by:'');ctx.save();ctx.font='700 '+Math.round(Math.max(12,S*.5))+'px system-ui,sans-serif';const w=ctx.measureText(t).width+40,h=Math.max(34,S*1.1),x=W/2-w/2,y=H-h-26;
+  ctx.fillStyle='#fff';rr(x,y,w,h,h/2);ctx.fill();ctx.fillStyle='#2D2E2A';ctx.textBaseline='middle';ctx.fillText(t,x+20,y+h/2+1);ctx.restore()}
+addEventListener('keydown',e=>{if(App.cur!=='explore'||!HINT||e.repeat)return;if(e.key==='v'||e.key==='V'){e.preventDefault();if(window.TOA_ENTER)window.TOA_ENTER(HINT)}});
+
 addEventListener('keydown',e=>{if(App.cur!=='explore')return;if(e.key==='Escape'){App.show('home');return}const k=e.key.length===1?e.key.toLowerCase():e.key;if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','w','a','s','d'].includes(k)){keys[k]=true;e.preventDefault()}});
 addEventListener('keyup',e=>{delete keys[e.key.length===1?e.key.toLowerCase():e.key]});addEventListener('blur',()=>keys={});
 let MX=-1,MY=-1;X.addEventListener('pointermove',e=>{MX=e.clientX;MY=e.clientY});X.addEventListener('pointerleave',()=>{MX=-1;MY=-1});
 X.addEventListener('pointerdown',e=>{X.focus({preventScroll:true});const x=e.clientX+cam.sx,y=e.clientY+cam.sy,a=x/(SQ*S),b=2*y/S;P.tx=(b-a)/2;P.ty=(b+a)/2});
-window.XP={P,set(x,y){P.x=x;P.y=y;cam.sx=undefined}};
+window.XP={P,cells,set(x,y){P.x=x;P.y=y;cam.sx=undefined}};
 
 const xh=document.getElementById('xhome');xh.querySelector('img').src=HOMEURI;xh.addEventListener('click',()=>App.show('home'));
 })();</script>
@@ -1712,11 +1753,16 @@ async function publishFloor(){
   put(dlg,h('h2',{text:ex?'Update this floor in Discover':'Publish this floor'}),h('p',{class:'acs',text:'These pieces will appear in Discover for everyone. Only publish your own work.'}),row,h('label',{for:'pfName',text:'Floor name'}),nm,
     h('button',{class:'acb',id:'pfGo',type:'button',text:ex?'Update':'Publish',onclick:async()=>{
       const go=$('pfGo');go.disabled=true;say('Publishing…',true);
-      try{const picks=[];for(const p of f.picks.slice(0,3)){
+      try{const lay=JSON.parse(JSON.stringify(f.layout)),arts={},map={},ukeys=Object.keys(f.ups||{});
+        if(ukeys.length>12)throw new Error('Too many uploaded images on this floor (12 max).');
+        for(const k of ukeys){const u=f.ups[k],a=await uploadSrc(u.src,u.title||'Artwork');map[k]='pa_'+a.id;arts['pa_'+a.id]={p:a.path,w:a.w,h:a.h}}
+        lay.items=lay.items.map(i=>map[i.art]?Object.assign({},i,{art:map[i.art]}):i).filter(i=>{if(!/^pa_/.test(i.art))return true;if(arts[i.art])return true;const a=myArt.find(x=>'pa_'+x.id===i.art)||allArt.find(x=>'pa_'+x.id===i.art);if(a){arts[i.art]={p:a.path,w:a.w,h:a.h};return true}return false});
+        lay.arts=arts;
+        const picks=[];for(const p0 of f.picks.slice(0,3)){const p=Object.assign({},p0,map[p0.art]?{art:map[p0.art],up:false}:{});
+
           if(/^pa_/.test(p.art)){const a=myArt.find(x=>'pa_'+x.id===p.art)||allArt.find(x=>'pa_'+x.id===p.art);if(a)picks.push({t:'p',p:a.path});continue}
-          if(p.up){const a=await uploadSrc(p.src,p.title);picks.push({t:'p',p:a.path});continue}
           picks.push({t:'g',k:p.art})}
-        const {error}=await client().from('floors').upsert({user_id:user.id,slot:f.slot,name:nm.value.trim().slice(0,28)||('Floor '+(f.slot+1)),picks,updated_at:new Date().toISOString()},{onConflict:'user_id,slot'});
+        const {error}=await client().from('floors').upsert({user_id:user.id,slot:f.slot,name:nm.value.trim().slice(0,28)||('Floor '+(f.slot+1)),picks,layout:lay,updated_at:new Date().toISOString()},{onConflict:'user_id,slot'});
         if(error)throw error;say('Done. Your floor is in Discover.',true);go.style.display='none';refreshPub();loadFloors()}
       catch(e){say((e&&e.message)||'Could not publish.');go.disabled=false}}}),
     ex?h('button',{class:'acb alt',type:'button',text:'Unpublish',onclick:async()=>{await client().from('floors').delete().eq('user_id',user.id).eq('slot',f.slot);say('Removed from Discover.',true);loadFloors()}}):null,
@@ -1724,11 +1770,18 @@ async function publishFloor(){
 }
 window.TOA_FLOORS=[];
 async function loadFloors(){const c=client();if(!c)return;
-  const {data,error}=await c.from('floors').select('id,name,picks,user_id,profiles(name)').order('updated_at',{ascending:false}).limit(60);if(error||!data)return;
+  const {data,error}=await c.from('floors').select('id,name,picks,layout,user_id,profiles(name)').order('id');if(error||!data)return;
   const out=[];for(const f of data){const imgs=[];(f.picks||[]).forEach(p=>{const im=new Image();
       if(p.t==='g'&&typeof GD!=='undefined'&&GD[p.k])im.src=GD[p.k].src;else if(p.t==='p')im.src=pubUrl(p.p);else return;imgs.push(im)});
-    if(imgs.length)out.push({name:f.name,by:f.profiles&&f.profiles.name,imgs})}
-  window.TOA_FLOORS=out}
+    if(f.layout&&f.layout.S)out.push({id:f.id,name:f.name,by:f.profiles&&f.profiles.name,imgs,layout:f.layout})}
+  const same=window.TOA_FLOORS.length===out.length&&window.TOA_FLOORS.every((x,i)=>x.id===out[i].id&&JSON.stringify(x.layout)===JSON.stringify(out[i].layout)&&x.name===out[i].name);
+  if(!same)window.TOA_FLOORS=out}
+window.TOA_URL=p=>pubUrl(p);
+async function enterFloor(f){
+  try{const arts=(f.layout&&f.layout.arts)||{};
+    await Promise.all(Object.keys(arts).map(async k=>{if(regd.has(k))return;const a=arts[k];regd.add(k);try{const src=await toData(pubUrl(a.p));window.TOA_REG&&window.TOA_REG(k,{src,w:a.w,h:a.h,aw:Math.max(150,Math.min(600,420*a.w/a.h))},'Artwork')}catch(e){regd.delete(k)}}));
+    window.TOA_VISIT(f.layout,f.name,()=>App.show('explore'))}catch(e){}}
+window.TOA_ENTER=enterFloor;
 window.TOA_PUB=[];
 async function refreshPub(){if(!ready())return;await loadAll();const seen=new Set(window.TOA_PUB.map(i=>i._id));
   allArt.forEach(a=>{if(seen.has(a.id))return;const im=new Image();im._id=a.id;im.src=pubUrl(a.path);window.TOA_PUB.push(im)});
