@@ -1318,7 +1318,9 @@ function bubble(s){if(s.pop<.02)return;const e=1-Math.pow(1-s.pop,3),[bw,bh]=dim
   ctx.save();ctx.globalAlpha=e;ctx.translate(px,py);ctx.scale(.75+.25*e,.75+.25*e);ctx.translate(-bw/2,-bh/2);
   ctx.fillStyle='#F1F1F1';rr(0,0,bw,bh,bw*.05);ctx.fill();
   if(s.r){ctx.globalAlpha=e*s.c;const k=.96+.04*s.c;ctx.translate(bw/2,bh/2);ctx.scale(k,k);ctx.translate(-bw/2,-bh/2);
-    layout3(bw-2*pad,bh-2*pad,s.r.lay).forEach((r,i)=>{ctx.fillStyle=tint(s.r,s.r.g[i]/255,.04);ctx.fillRect(pad+r[0],pad+r[1],r[2],r[3])})}
+    layout3(bw-2*pad,bh-2*pad,s.r.lay).forEach((r,i)=>{const pub=window.TOA_PUB||[],n=pub.length,im=n?pub[(Math.floor(s.r.lay*997)+i*5)%n]:null,x=pad+r[0],y=pad+r[1];
+      if(im&&im.complete&&im.naturalWidth){ctx.save();ctx.beginPath();ctx.rect(x,y,r[2],r[3]);ctx.clip();const k=Math.max(r[2]/im.naturalWidth,r[3]/im.naturalHeight),w=im.naturalWidth*k,h=im.naturalHeight*k;ctx.drawImage(im,x+(r[2]-w)/2,y+(r[3]-h)/2,w,h);ctx.restore()}
+      else{ctx.fillStyle=tint(s.r,s.r.g[i]/255,.04);ctx.fillRect(x,y,r[2],r[3])}})}
   ctx.restore()}
 function assign(open){const pp=pr(P.x,P.y),cy=pp[1]-S;let rem=new Set(open);
   SL.forEach(s=>{if(s.want&&rem.has(s.want))rem.delete(s.want);else s.want=null});
@@ -1680,6 +1682,11 @@ async function publish(){
   busy=false;renderStudio();
 }
 
+window.TOA_PUB=[];
+async function refreshPub(){if(!ready())return;await loadAll();const seen=new Set(window.TOA_PUB.map(i=>i._id));
+  allArt.forEach(a=>{if(seen.has(a.id))return;const im=new Image();im._id=a.id;im.src=pubUrl(a.path);window.TOA_PUB.push(im)});
+  const ids=new Set(allArt.map(a=>a.id));window.TOA_PUB=window.TOA_PUB.filter(i=>ids.has(i._id))}
+refreshPub();setInterval(refreshPub,60000);
 window.TOA_ACC={open:openDlg,studio:openStudio};
 init();
 })();
