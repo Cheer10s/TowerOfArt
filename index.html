@@ -344,6 +344,11 @@
 #dundo{right:84px}#dredo{right:26px}
 #dfp:not(.open){box-shadow:none}
 
+#dpub{position:absolute;top:96px;right:26px;z-index:5;background:none;border:0;padding:6px 2px;cursor:pointer;color:#fff;font:700 13px/1 "Helvetica Neue",Helvetica,Arial,system-ui,sans-serif;letter-spacing:.16em;text-transform:uppercase}
+#dpub:hover{text-decoration:underline;text-underline-offset:4px}#dpub:focus-visible{outline:3px solid #fff;outline-offset:3px}
+#designer.open #dpub,#designer.wv #dpub{display:none}#designer.wlk #dpub{display:none!important}
+#dframe:not([hidden])~#dpub{display:none}
+
 #explore{background:#555;overflow:hidden}
 #explore canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none}
 #xhome{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);background:none;border:0;padding:6px;display:block;cursor:pointer;z-index:5}
@@ -1143,6 +1148,10 @@ function featRender(){const g=$('dfpg'),ids=featIds(),list=featArts();g.innerHTM
   b.onclick=()=>{it.id=it.id||('a'+Math.random().toString(36).slice(2,9));const f=FLR[FC]=FLR[FC]||{},cur=featIds(),j=cur.indexOf(it.id);
    if(j>=0)cur.splice(j,1);else if(cur.length<FMAX)cur.push(it.id);else{FPN.classList.remove('full');void FPN.offsetWidth;FPN.classList.add('full');return}
    f.feat=cur;draw();featRender()};g.appendChild(b)})}
+window.TOA_PUBFLOOR=()=>{flSync();const f=FLR[FC]||{},all=featArts(),ids=featIds();let sel=ids.map(id=>all.find(i=>i.id===id)).filter(Boolean);if(!sel.length)sel=all.slice(0,3);
+ const seen=new Set();sel=sel.filter(i=>!seen.has(i.art)&&seen.add(i.art));
+ return{slot:FC,name:f.name||'',picks:sel.map(i=>({art:i.art,title:names[i.art]||'Artwork',src:GD[i.art].src,w:GD[i.art].w,h:GD[i.art].h,up:!!UP[i.art]}))}};
+const PB=document.createElement('button');PB.id='dpub';PB.type='button';PB.textContent='Publish floor';PB.onclick=()=>{window.TOA_ACC&&window.TOA_ACC.publishFloor()};D.appendChild(PB);
 function featShow(on){FPN.classList.toggle('open',on);FT.setAttribute('aria-expanded',String(on));FPN.setAttribute('aria-hidden',String(!on));if(on){flSync();featRender()}}
 FT.onclick=()=>featShow(!FPN.classList.contains('open'));
 {const d5=draw;draw=function(){d5();if(FPN.classList.contains('open'))featRender()}}
@@ -1318,7 +1327,7 @@ function bubble(s){if(s.pop<.02)return;const e=1-Math.pow(1-s.pop,3),[bw,bh]=dim
   ctx.save();ctx.globalAlpha=e;ctx.translate(px,py);ctx.scale(.75+.25*e,.75+.25*e);ctx.translate(-bw/2,-bh/2);
   ctx.fillStyle='#F1F1F1';rr(0,0,bw,bh,bw*.05);ctx.fill();
   if(s.r){ctx.globalAlpha=e*s.c;const k=.96+.04*s.c;ctx.translate(bw/2,bh/2);ctx.scale(k,k);ctx.translate(-bw/2,-bh/2);
-    layout3(bw-2*pad,bh-2*pad,s.r.lay).forEach((r,i)=>{const pub=window.TOA_PUB||[],n=pub.length,im=n?pub[(Math.floor(s.r.lay*997)+i*5)%n]:null,x=pad+r[0],y=pad+r[1];
+    layout3(bw-2*pad,bh-2*pad,s.r.lay).forEach((r,i)=>{const fl=window.TOA_FLOORS||[],pub=window.TOA_PUB||[],hs=Math.floor(s.r.lay*997),F=fl.length?fl[hs%fl.length]:null,n=pub.length,im=F?F.imgs[i%F.imgs.length]:(n?pub[(hs+i*5)%n]:null),x=pad+r[0],y=pad+r[1];
       if(im&&im.complete&&im.naturalWidth){ctx.save();ctx.beginPath();ctx.rect(x,y,r[2],r[3]);ctx.clip();const k=Math.max(r[2]/im.naturalWidth,r[3]/im.naturalHeight),w=im.naturalWidth*k,h=im.naturalHeight*k;ctx.drawImage(im,x+(r[2]-w)/2,y+(r[3]-h)/2,w,h);ctx.restore()}
       else{ctx.fillStyle=tint(s.r,s.r.g[i]/255,.04);ctx.fillRect(x,y,r[2],r[3])}})}
   ctx.restore()}
@@ -1682,12 +1691,50 @@ async function publish(){
   busy=false;renderStudio();
 }
 
+
+// ---------- publish a floor ----------
+let myFloors=[];
+async function uploadSrc(src,title){
+  const c=client(),im=new Image();im.src=src;await im.decode();const s=Math.min(1,1600/Math.max(im.naturalWidth,im.naturalHeight)),w=Math.max(1,Math.round(im.naturalWidth*s)),hh=Math.max(1,Math.round(im.naturalHeight*s));
+  const cv=document.createElement('canvas');cv.width=w;cv.height=hh;const g=cv.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,w,hh);g.drawImage(im,0,0,w,hh);
+  const blob=await new Promise(ok=>cv.toBlob(ok,'image/jpeg',.9));const path=user.id+'/'+(crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2))+'.jpg';
+  let r=await c.storage.from('art').upload(path,blob,{contentType:'image/jpeg'});if(r.error)throw r.error;
+  const ins=await c.from('artworks').insert({title:(title||'Artwork').slice(0,80),path,w,h:hh}).select('id,title,path,w,h,created_at,user_id').single();
+  if(ins.error){await c.storage.from('art').remove([path]);throw ins.error}myArt.unshift(ins.data);register(ins.data);return ins.data}
+async function publishFloor(){
+  if(!ready()){openDlg();return}
+  if(!user){tab='in';msg='Sign in to publish a floor.';openDlg();return}
+  const f=window.TOA_PUBFLOOR&&window.TOA_PUBFLOOR();back.classList.add('on');dlg.innerHTML='';
+  if(!f||!f.picks.length){put(dlg,h('h2',{text:'Nothing to publish'}),h('p',{text:'Hang a painting on a wall of this floor first. Pick up to 3 favourites in the Featured tab to choose what shows in Discover.'}),h('button',{class:'acb',type:'button',text:'OK',onclick:closeDlg}));return}
+  const {data:ex}=await client().from('floors').select('id,name').eq('user_id',user.id).eq('slot',f.slot).maybeSingle();
+  const row=h('div',{style:'display:flex;gap:8px;margin:12px 0'});f.picks.slice(0,3).forEach(p=>put(row,h('div',{style:'flex:1;height:110px;background:#E7E7E2;display:flex;align-items:center;justify-content:center;border:3px solid #2D2E2A'},h('img',{alt:p.title,src:p.src,style:'max-width:100%;max-height:100%'}))));
+  const nm=h('input',{id:'pfName',type:'text',maxlength:'28',placeholder:'Floor name'});nm.value=(ex&&ex.name)||f.name||('Floor '+(f.slot+1));
+  put(dlg,h('h2',{text:ex?'Update this floor in Discover':'Publish this floor'}),h('p',{class:'acs',text:'These pieces will appear in Discover for everyone. Only publish your own work.'}),row,h('label',{for:'pfName',text:'Floor name'}),nm,
+    h('button',{class:'acb',id:'pfGo',type:'button',text:ex?'Update':'Publish',onclick:async()=>{
+      const go=$('pfGo');go.disabled=true;say('Publishing…',true);
+      try{const picks=[];for(const p of f.picks.slice(0,3)){
+          if(/^pa_/.test(p.art)){const a=myArt.find(x=>'pa_'+x.id===p.art)||allArt.find(x=>'pa_'+x.id===p.art);if(a)picks.push({t:'p',p:a.path});continue}
+          if(p.up){const a=await uploadSrc(p.src,p.title);picks.push({t:'p',p:a.path});continue}
+          picks.push({t:'g',k:p.art})}
+        const {error}=await client().from('floors').upsert({user_id:user.id,slot:f.slot,name:nm.value.trim().slice(0,28)||('Floor '+(f.slot+1)),picks,updated_at:new Date().toISOString()},{onConflict:'user_id,slot'});
+        if(error)throw error;say('Done. Your floor is in Discover.',true);go.style.display='none';refreshPub();loadFloors()}
+      catch(e){say((e&&e.message)||'Could not publish.');go.disabled=false}}}),
+    ex?h('button',{class:'acb alt',type:'button',text:'Unpublish',onclick:async()=>{await client().from('floors').delete().eq('user_id',user.id).eq('slot',f.slot);say('Removed from Discover.',true);loadFloors()}}):null,
+    h('button',{class:'acb alt',type:'button',text:'Close',onclick:closeDlg}),h('div',{id:'acMsg',role:'alert'}));
+}
+window.TOA_FLOORS=[];
+async function loadFloors(){const c=client();if(!c)return;
+  const {data,error}=await c.from('floors').select('id,name,picks,user_id,profiles(name)').order('updated_at',{ascending:false}).limit(60);if(error||!data)return;
+  const out=[];for(const f of data){const imgs=[];(f.picks||[]).forEach(p=>{const im=new Image();
+      if(p.t==='g'&&typeof GD!=='undefined'&&GD[p.k])im.src=GD[p.k].src;else if(p.t==='p')im.src=pubUrl(p.p);else return;imgs.push(im)});
+    if(imgs.length)out.push({name:f.name,by:f.profiles&&f.profiles.name,imgs})}
+  window.TOA_FLOORS=out}
 window.TOA_PUB=[];
 async function refreshPub(){if(!ready())return;await loadAll();const seen=new Set(window.TOA_PUB.map(i=>i._id));
   allArt.forEach(a=>{if(seen.has(a.id))return;const im=new Image();im._id=a.id;im.src=pubUrl(a.path);window.TOA_PUB.push(im)});
   const ids=new Set(allArt.map(a=>a.id));window.TOA_PUB=window.TOA_PUB.filter(i=>ids.has(i._id))}
-refreshPub();setInterval(refreshPub,60000);
-window.TOA_ACC={open:openDlg,studio:openStudio};
+refreshPub();loadFloors();setInterval(()=>{refreshPub();loadFloors()},60000);
+window.TOA_ACC={open:openDlg,studio:openStudio,publishFloor};
 init();
 })();
 </script>
