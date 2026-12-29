@@ -1560,7 +1560,9 @@ function openDlg(){back.classList.add('on');renderDlg();const f=dlg.querySelecto
 function closeDlg(){back.classList.remove('on');chip.focus()}
 back.addEventListener('mousedown',e=>{if(e.target===back)closeDlg()});
 addEventListener('keydown',e=>{if(e.key==='Escape'&&back.classList.contains('on')){e.stopPropagation();closeDlg()}},true);
-function renderDlg(){
+const BUILD='2026-12-29c';
+function renderDlg(){_renderDlg();dlg.appendChild(h('p',{class:'acs',text:'Build '+BUILD}))}
+function _renderDlg(){
   dlg.innerHTML='';
   if(!ready()){
     put(dlg,h('h2',{text:'Accounts are not set up yet'}),h('p',{class:'acs',text:'Paste your Supabase project URL and anon key. Both are safe to expose; the database rules protect the data.'}),
@@ -1773,7 +1775,10 @@ async function loadFloors(){const c=client();if(!c)return;
   const {data,error}=await c.from('floors').select('id,name,picks,layout,user_id,profiles(name)').order('id');if(error||!data)return;
   const out=[];for(const f of data){const imgs=[];(f.picks||[]).forEach(p=>{const im=new Image();
       if(p.t==='g'&&typeof GD!=='undefined'&&GD[p.k])im.src=GD[p.k].src;else if(p.t==='p')im.src=pubUrl(p.p);else return;imgs.push(im)});
-    if(f.layout&&f.layout.S)out.push({id:f.id,name:f.name,by:f.profiles&&f.profiles.name,imgs,layout:f.layout})}
+    let lay=f.layout;
+    if(!(lay&&lay.S)){const arts={},items=[];(f.picks||[]).slice(0,3).forEach((p,i)=>{let k=null;if(p.t==='g')k=p.k;else if(p.t==='p'){k='pp_'+p.p.replace(/\W/g,'').slice(-18);arts[k]={p:p.p,w:4,h:3}}if(k)items.push({wall:i%2,art:k,c:(i<2?1000:1700)+0,yc:2})});
+      lay={S:{w:10,d:10,h:4},FPRE:[],arts,items,synth:1}}
+    if(imgs.length||lay.items.length)out.push({id:f.id,name:f.name,by:f.profiles&&f.profiles.name,imgs,layout:lay})}
   const same=window.TOA_FLOORS.length===out.length&&window.TOA_FLOORS.every((x,i)=>x.id===out[i].id&&JSON.stringify(x.layout)===JSON.stringify(out[i].layout)&&x.name===out[i].name);
   if(!same)window.TOA_FLOORS=out}
 window.TOA_URL=p=>pubUrl(p);
